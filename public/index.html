@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>BHT Hàng Tháng 40 năm</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="container">
+    <h1>BHT Hàng Tháng 40 năm</h1>
+    <div class="compteur-section">
+        <!-- Seul le bouton d'ajout -->
+        <span id="compteurValue">0</span>
+    </div>
+    <button id="btnAjouter">Ajouter un pas</button>
+    <div id="errorMsg"></div>
+    <button id="showHistoryBtn" class="history-toggle">Afficher l'historique</button>
+    <div id="historyPanel" class="history-panel" style="display:none;">
+        <h2>Historique des pas</h2>
+        <ul id="historyList"></ul>
+    </div>
+    <!-- Boîte de confirmation pour l'ajout d'un pas -->
+    <div id="confirmAddDialog" style="display:none; position:fixed; top:40%; left:50%; transform:translate(-50%,-50%); background:#fff; padding:2em; border:1px solid #ccc; box-shadow: 2px 2px 10px rgba(0,0,0,0.1); z-index:10;">
+        <p>Voulez-vous ajouter un pas ?</p>
+        <button id="confirmAddYes">Confirmer</button>
+        <button id="confirmAddNo">Retour</button>
+    </div>
+</div>
+<script>
+    // Sélecteurs
+    const compteurValue = document.getElementById('compteurValue');
+    const errorMsg = document.getElementById('errorMsg');
+    const btnAjouter = document.getElementById('btnAjouter');
+    const btnHistorique = document.getElementById('showHistoryBtn');
+    const historyPanel = document.getElementById('historyPanel');
+    const historyList = document.getElementById('historyList');
+    const confirmAddDialog = document.getElementById('confirmAddDialog');
+    const confirmAddYes = document.getElementById('confirmAddYes');
+    const confirmAddNo = document.getElementById('confirmAddNo');
+
+    // Utilitaire
+    function setLoading(isLoading) {
+        btnAjouter.disabled = isLoading;
+        compteurValue.style.opacity = isLoading ? '0.5' : '1';
+    }
+
+    // Maj du compteur
+    async function updateCompteur() {
+        setLoading(true);
+        try {
+            const resp = await fetch('/counter');
+            if (!resp.ok) throw new Error();
+            const data = await resp.json();
+            compteurValue.textContent = data.value;
+            errorMsg.textContent = '';
+        } catch {
+            errorMsg.textContent = "Erreur pour joindre le serveur";
+        }
+        setLoading(false);
+    }
+
+    // Maj de l'historique (labels modifiés)
+    async function updateHistory() {
+        historyList.innerHTML = "<li>Chargement...</li>";
+        try {
+            const resp = await fetch('/history');
+            if (!resp.ok) throw new Error();
+            const data = await resp.json();
+            if (!data.history.length) {
+                historyList.innerHTML = "<li>Aucun pas enregistré pour l’instant !</li>";
+                return;
+            }
+            historyList.innerHTML = data.history.map(item => {
+                let action = {
+                    increment: "Pas ajouté",
+                    // On peut conserver d'autres types si besoin
+                    decrement: "Pas supprimé",
+                    set: "Valeur fixée"
+                }[item.action] || item.action;
+                const date = new Date(item.timestamp).toLocaleString("fr-FR", {
+                    day: "2-digit", month: "2-digit", year: "2-digit",
+                    hour: "2-digit", minute: "2-digit", second: "2-digit"
+                });
+                return `<li>
+                    <span class="history-date">${date}</span>
+                    <span class="history-action">${action}</span>, total :
+                    <span class="history-value">${item.value}</span>
+                </li>`;
+            }).join('');
+        } catch {
+            historyList.innerHTML = "<li>Erreur de chargement 😢</li>";
+        }
+    }
+
+    // Ajout d'un pas, demande confirmation
+    btnAjouter.onclick = () => {
+        confirmAddDialog.style.display = "block";
+    };
+
+    confirmAddNo.onclick = () => {
+        confirmAddDialog.style.display = "none";
+    };
+
+    confirmAddYes.onclick = async () => {
+        confirmAddDialog.style.display = "none";
+        setLoading(true);
+        try {
+            const resp = await fetch('/counter/increment', { method: 'POST' });
+            if (!resp.ok) throw new Error();
+            await updateCompteur();
+            if (historyPanel.style.display !== "none") await updateHistory();
+        } catch {
+            errorMsg.textContent = "Erreur réseau 😢";
+        }
+        setLoading(false);
+    };
+
+    // Historique
+    btnHistorique.onclick = async () => {
+        const isHidden = historyPanel.style.display === "none";
+        if (isHidden) {
+            await updateHistory();
+        }
+        historyPanel.style.display = isHidden ? "block" : "none";
+        btnHistorique.textContent = isHidden
+            ? "Masquer l'historique"
+            : "Afficher l'historique";
+    };
+
+    // Rafraîchissement auto
+    setInterval(updateCompteur, 5000);
+
+    // Init
+    updateCompteur();
+</script>
+</body>
+</html>
